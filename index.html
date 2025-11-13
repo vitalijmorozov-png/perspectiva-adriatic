@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADRIATIC · Хранители окна — v4.2</title>
+<style>
+  :root{
+    /* AZ gradient: purple → orange → magenta */
+    --brand1:#7F3F98; --brand2:#FF7F32; --brand3:#E83E8C;
+    --bg:#0b1020; --panel:rgba(255,255,255,.06); --line:rgba(255,255,255,.14);
+    --txt:#f7f8ff; --muted:#a9b2c8;
+    --ok:#10b981; --warn:#f59e0b; --err:#ef4444; --info:#60a5fa;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 70% -10%,rgba(232,62,140,.12),transparent),
+      radial-gradient(900px 450px at -10% 110%,rgba(127,63,152,.18),transparent),
+      linear-gradient(180deg,#0a0f22,#0b1020);
+    color:var(--txt);
+    font-family:Inter,system-ui,Arial,Helvetica,sans-serif;
+    font-size:clamp(14px,1.2vw,16px);
+  }
+  .app{max-width:1180px;margin:0 auto;padding:18px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .brand{font-weight:900;letter-spacing:.3px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 10px;font-size:12px;color:#dfe6ff;display:flex;align-items:center;gap:6px}
+  .chip svg{width:14px;height:14px;opacity:.9}
+  .chip.bad{border-color:rgba(255,0,0,.35);background:rgba(255,0,0,.12);color:#ffd6d6}
+  .chip.good{border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.12);color:#c7ffe6}
+  .chip.lock{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.08)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  .h1{font-weight:900;margin:0 0 6px;font-size:clamp(18px,2.2vw,22px)}
+  .h2{font-weight:800;margin:14px 0 8px;font-size:clamp(16px,1.8vw,18px);color:#eaf0ff}
+  .muted{color:var(--muted);font-size:clamp(12px,1vw,14px)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+  .card{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  .t{font-weight:800;display:flex;align-items:center;gap:8px}
+  .t svg{width:18px;height:18px;opacity:.9}
+  .opt{display:flex;gap:6px;flex-wrap:wrap}
+  .pill{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);padding:8px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+  .pill.sel{background:linear-gradient(90deg,var(--brand1),var(--brand2),var(--brand3));color:#001428;border-color:transparent}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn{background:linear-gradient(90deg,var(--brand1),var(--brand2),var(--brand3));color:#001428;border:none;padding:10px 14px;border-radius:12px;font-weight:900;cursor:pointer;box-shadow:0 6px 14px rgba(127,63,152,.25)}
+  .btn.ghost{background:transparent;color:#fff;border:1px solid var(--line);box-shadow:none}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .list{display:flex;flex-direction:column;gap:6px}
+  .res{display:flex;justify-content:space-between;border:1px dashed rgba(255,255,255,.2);border-radius:12px;padding:8px 10px}
+  .bar{position:relative;height:10px;border-radius:999px;background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444)}
+  .needle{position:absolute;top:-3px;width:2px;height:16px;background:#fff}
+  .snapshot{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+  .snapCard{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:16px;padding:12px}
+  canvas{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);background:#0d1226}
+  @media (max-width:900px){ .snapshot{grid-template-columns:1fr} }
+  /* Overlay (intro + meme) */
+  .overlay{position:fixed;inset:0;background:rgba(3,6,18,.92);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+  .intro{width:min(720px,96vw);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:18px;padding:18px}
+  .meme{width:min(620px,96vw);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:center}
+  .meme img{max-width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+  .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">ADRIATIC · Хранители окна — v4.2</div>
+    <div class="chips" id="hdr"></div>
+  </header>
+
+  <div class="panel">
+    <div class="h1">Профиль кейса</div>
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1">
+        <div class="muted" id="profile"></div>
+        <div class="bar" style="margin-top:8px"><div class="needle" id="needle" style="left:50%"></div></div>
+        <div class="muted" id="deadlineTxt"></div>
+      </div>
+      <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14M12 5v14"/><circle cx="12" cy="12" r="10"/></svg>МДК‑режим</div>
+      <button class="btn ghost" id="regen">Новый кейс</button>
+    </div>
+  </div>
+
+  <!-- Intro (opaque) -->
+  <div id="intro" class="overlay" style="display:flex">
+    <div class="intro">
+      <div class="h1">«Хранители окна»: задача МДК</div>
+      <div class="muted" style="margin-bottom:10px">
+        Этап 1 — <b>решить, делать ли cCRT (ХЛТ)</b> по данным профиля (Gate A). Если да — <b>подготовка к ХЛТ</b> и выбор схемы РТ.<br>
+        Этап 2 — после ХЛТ <b>решить, делать ли поддерживающую терапию durvalumab</b> (Gate B). Если да — подготовка и старт <b>внутри окна 42 дня</b>.<br>
+        Играет один оператор, решения принимает команда.
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <button class="btn" id="startBtn">Начать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Meme modal -->
+  <div id="meme" class="overlay" style="display:none">
+    <div class="meme">
+      <img src="300px-Roll_Safe.jpg" alt="Roll Safe">
+      <div class="h2" id="memeTitle">Разумно… если обосновано</div>
+      <div class="muted" id="memeText">Вы выбрали альтернативу. Проверьте, не теряете ли окно и соответствуете ли гайд‑требованиям.</div>
+      <div class="row" style="justify-content:flex-end;width:100%">
+        <button class="btn ghost" id="memeClose">Вернуться</button>
+        <button class="btn" id="memeContinue">Продолжить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gate A -->
+  <div id="gateA" class="panel" style="display:none">
+    <div class="h1">Gate A. Стратегия первичного лечения</div>
+    <div class="muted">Решите: cCRT (ХЛТ) vs альтернатива.</div>
+    <div class="grid" id="gateAgrid"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="backToIntro">← Интро</button>
+      <button class="btn" id="toS1A" disabled>Далее → подготовка к ХЛТ</button>
+    </div>
+  </div>
+
+  <!-- Stage 1A -->
+  <div id="s1a" class="panel" style="display:none">
+    <div class="h1">Этап 1A. Подготовка к ХЛТ</div>
+    <div class="muted">Назначьте даты подготовительных шагов. Здесь фиксируем только даты — <b>результаты не отображаются</b>.</div>
+    <div class="h2">Ключевые действия</div>
+    <div class="grid" id="s1core"></div>
+    <div class="h2">Необязательное (для демонстрации влияния)</div>
+    <div class="grid" id="s1opt"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="backGateA">← Gate A</button>
+      <button class="btn" id="toS1B" disabled>Далее → выбрать схему РТ</button>
+    </div>
+  </div>
+
+  <!-- Stage 1B -->
+  <div id="s1b" class="panel" style="display:none">
+    <div class="h1">Этап 1B. Пациент готов — выберите схему РТ</div>
+    <div class="grid" id="s1scheme"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="backToS1A">← Подготовка</button>
+      <button class="btn" id="s1commit" disabled>Далее → итоги Этапа 1</button>
+    </div>
+  </div>
+
+  <div id="s1c" class="panel" style="display:none">
+    <div class="h1">Итог Этапа 1</div>
+    <div class="list" id="s1res"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="s1back">← Назад</button>
+      <button class="btn" id="toGateB">Далее → Gate B</button>
+    </div>
+  </div>
+
+  <!-- Gate B -->
+  <div id="gateB" class="panel" style="display:none">
+    <div class="h1">Gate B. После ХЛТ — что дальше?</div>
+    <div class="muted">Решите: поддержка durvalumab vs альтернатива.</div>
+    <div class="grid" id="gateBgrid"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="backToS1C">← Итог Этапа 1</button>
+      <button class="btn" id="toS2A" disabled>Далее → подготовка к поддержке</button>
+    </div>
+  </div>
+
+  <!-- Stage 2A -->
+  <div id="s2a" class="panel" style="display:none">
+    <div class="h1">Этап 2A. Подготовка к поддерживающей терапии</div>
+    <div class="muted" id="s2lockNote">После D0 пациент недоступен 7 дней.</div>
+    <div class="h2">Обязательные</div>
+    <div class="grid" id="s2core"></div>
+    <div class="h2">Необязательное (для демонстрации влияния)</div>
+    <div class="grid" id="s2opt"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn" id="s2next" disabled>Далее → результаты</button>
+    </div>
+  </div>
+
+  <!-- Stage 2B -->
+  <div id="s2b" class="panel" style="display:none">
+    <div class="h1">Этап 2B. Результаты и контроль</div>
+    <div class="list" id="s2res"></div>
+    <div class="h2">Доступные даты контрольного визита</div>
+    <div class="opt" id="ctrlDates"></div>
+    <div class="h2">Доп-исследования</div>
+    <div class="grid" id="s2extras"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn ghost" id="s2back1">← Назад</button>
+      <button class="btn" id="s2next2" disabled>Дальше → критич. событие</button>
+    </div>
+  </div>
+
+  <!-- Stage 2C & Final -->
+  <div id="s2c" class="panel" style="display:none">
+    <div class="h1">Этап 2C. Критичное событие → финал</div>
+    <div class="list" id="critEvt"></div>
+    <div class="h2">Коридор старта</div>
+    <div class="muted" id="corridor"></div>
+    <div class="h2">Выберите дату старта durvalumab (1500 мг q4w)</div>
+    <div class="opt" id="startDates"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn" id="finish" disabled>Финал → «Маршрут»</button>
+    </div>
+  </div>
+
+  <div id="final" class="panel" style="display:none">
+    <div class="h1">Маршрут пациента · Snapshot</div>
+    <div class="snapshot">
+      <div class="snapCard">
+        <canvas id="routeCanvas" width="1000" height="600"></canvas>
+        <div class="row" style="justify-content:flex-end;margin-top:10px">
+          <button class="btn ghost" id="dlPng">Скачать PNG</button>
+          <button class="btn ghost" id="copyJson">Скопировать JSON</button>
+        </div>
+      </div>
+      <div class="snapCard">
+        <div class="h2">QR</div>
+        <div class="muted">Пока заглушка (мозаика по хешу маршрута).</div>
+        <canvas id="qrCanvas" width="320" height="320" style="width:100%;height:auto"></canvas>
+        <div class="h2">Резюме</div>
+        <div id="finalTxt" class="muted"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (id)=>document.getElementById(id);
+  const fmt = (d)=> d.toLocaleDateString('ru-RU',{day:'2-digit',month:'long'});
+  const iso = (d)=> d.toISOString().slice(0,10);
+  const add = (d,n)=>{ const x=new Date(d); x.setDate(x.getDate()+n); return x; };
+
+  const PEN = { hrctSlow:2, mdt:2, pdl1:2 };
+  const DROPOUT_DAYS = 7;
+
+  let S=null;
+  let memeNextAction = null; // callback after meme
+
+  function newCase(){
+    const today=new Date();
+    const anchor=add(today, -(180+Math.floor(Math.random()*60)));
+    S={
+      profile:'м, 59 · LS‑SCLC T2N2M0 · PS 1 · ХОБЛ II · симптомы есть (HRCT обязателен)',
+      s1:{ mdt:null, fvd:null, ctsim:null, planReady:null, rtType:null, rtDose:null, rtStart:null, d0:null, pdl1:null },
+      gateA:{ choice:null },
+      baseDL:null, effDL:null, penalties:0,
+      s2:{ ct:null, labs:null, labsType:null, labsReady:null, hrct:null, hrctType:null, hrctReady:null, pdl1:null, pdl1Ready:null,
+           resultsReady:null, control:null, lag:0, extras:{mdt:false, pci:false, pciLen:0}, earliest:null, start:null },
+      gateB:{ choice:null },
+      anchor,
+      lock:{ start:null, end:null }
+    };
+    renderHdr();
+    $('intro').style.display='flex';
+    showOnly(null);
+  }
+
+  function renderHdr(){
+    $('profile').textContent = S.profile;
+    const frac = (S.effDL && S.s1.d0)? Math.min(1, Math.max(0, (S.effDL.getTime()-S.s1.d0.getTime())/(add(S.s1.d0,42).getTime()-S.s1.d0.getTime()))) : 0.5;
+    $('needle').style.left=(frac*100)+'%';
+    const dlTxt = (S.s1.d0? `D0 (окончание РТ): ${fmt(S.s1.d0)} · База окна: ${fmt(S.baseDL)} · Текущий дедлайн: ${fmt(S.effDL)}`
+                           : `Окно поддержки: 42 дня после окончания ХЛТ (D0) — появится после выбора схемы РТ.`);
+    $('deadlineTxt').textContent = dlTxt;
+    const hdr=$('hdr'); hdr.innerHTML='';
+    hdr.append(chip(svgCapsule(),'ADRIATIC · durvalumab q4w','info'));
+    hdr.append(chip(svgShield(),'Gate A → Подготовка к РТ → РТ','good'));
+    hdr.append(chip(svgShield(),'Gate B → Подготовка к поддержке → Старт','good'));
+    if(S.penalties>0) hdr.append(chip(svgWarn(),'Орг-штрафы: −'+S.penalties+' дн.','bad'));
+    if(S.lock.start){ hdr.append(chip(svgLock(),`Пауза после ХЛТ: ${fmt(S.lock.start)}—${fmt(S.lock.end)}`,'lock')); }
+  }
+  function chip(icon, text, kind){ const s=document.createElement('span'); s.className='chip '+(kind||''); s.append(icon, document.createTextNode(text)); return s; }
+
+  // Icons (inline SVG)
+  function svgCapsule(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<path d="M7 7l10 10M7 12a5 5 0 0 1 10 0 5 5 0 0 1-10 0Z" stroke="currentColor" fill="none" stroke-width="2"/>'; return i;}
+  function svgShield(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<path d="M12 3l7 3v6c0 5-3 7-7 9-4-2-7-4-7-9V6l7-3Z" stroke="currentColor" fill="none" stroke-width="2"/>'; return i;}
+  function svgWarn(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<path d="M12 9v4m0 4h.01M10.3 4.3l-8 13.9A2 2 0 0 0 4 22h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0Z" stroke="currentColor" fill="none" stroke-width="2"/>'; return i;}
+  function svgLock(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<rect x="4" y="11" width="16" height="9" rx="2" stroke="currentColor" fill="none" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" fill="none" stroke-width="2"/>'; return i;}
+  function svgCT(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<circle cx="12" cy="12" r="7" stroke="currentColor" fill="none" stroke-width="2"/><path d="M12 5v2m0 10v2M5 12h2m10 0h2" stroke="currentColor" stroke-width="2"/>'; return i;}
+  function svgLabs(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<path d="M7 3h10v4l-3 4v7a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V11L7 7V3Z" stroke="currentColor" fill="none" stroke-width="2"/>'; return i;}
+  function svgHRCT(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<path d="M4 7h16v10H4z" stroke="currentColor" fill="none" stroke-width="2"/><path d="M8 7v10M16 7v10" stroke="currentColor" stroke-width="2"/>'; return i;}
+  function svgMDT(){ const i=document.createElementNS('http://www.w3.org/2000/svg','svg'); i.setAttribute('viewBox','0 0 24 24'); i.innerHTML='<circle cx="7" cy="8" r="2" stroke="currentColor" fill="none" stroke-width="2"/><circle cx="17" cy="8" r="2" stroke="currentColor" fill="none" stroke-width="2"/><path d="M4 18c1-3 6-3 7-2m9 2c-1-3-6-3-7-2" stroke="currentColor" stroke-width="2"/>'; return i;}
+
+  // Intro start
+  $('startBtn').onclick = ()=>{ $('intro').style.display='none'; renderGateA(); showOnly('gateA'); };
+  $('memeClose').onclick = ()=>{ $('meme').style.display='none'; };
+  $('memeContinue').onclick = ()=>{ $('meme').style.display='none'; if(typeof memeNextAction==='function'){ const f=memeNextAction; memeNextAction=null; f(); } };
+
+  function showMeme(title, text, next){
+    $('memeTitle').textContent = title || 'Разумно… если обосновано';
+    $('memeText').textContent = text || 'Проверьте, не теряете ли окно и соответствуете ли гайд‑требованиям.';
+    memeNextAction = next || null;
+    $('meme').style.display='flex';
+  }
+
+  // ---------- Gate A ----------
+  function renderGateA(){
+    renderHdr();
+    const box=$('gateAgrid'); box.innerHTML='';
+
+    const items=[
+      {id:'A1', title:'A1 · cCRT (ХЛТ) — CORE', sub:'PS≤1, ФВД/ДЛКО приемлемо, М0, план РТ в допустимых дозиметриях', impact:'+ маршрут по гайду', rec:true},
+      {id:'A2', title:'A2 · Последоват. ХТ → РТ — Альтернатива', sub:'Пограничная функция лёгких/логистика', impact:'+~14 дней к D0 (риск потерять окно)'},
+      {id:'A3', title:'A3 · Системная терапия / паллиатив — Выход', sub:'Если найден «красный флаг»', impact:'завершить маршрут без поддержки'},
+      {id:'A4', title:'A4 · Клиническое исследование / наблюдение', sub:'Редкий вариант', impact:'образовательная ветка'}
+    ];
+
+    let sel=null;
+    items.forEach(it=>{
+      const card=document.createElement('div'); card.className='card';
+      const t=document.createElement('div'); t.className='t'; t.append(svgShield(), document.createTextNode(it.title));
+      const d=document.createElement('div'); d.className='muted'; d.textContent=it.sub;
+      const i=document.createElement('div'); i.className='muted'; i.style.opacity=.9; i.textContent='Влияние: '+it.impact;
+      const b=document.createElement('span'); b.className='pill'; b.textContent='Выбрать';
+      b.onclick=()=>{
+        sel=it.id; [...box.querySelectorAll('.pill')].forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); 
+        S.gateA.choice=sel; $('toS1A').disabled = (sel!=='A1' && sel!=='A2');
+        if(sel!=='A1'){ // не ХЛТ → мем
+          showMeme('Решение: не cCRT', 'Если это осознанный выбор — ок. Но окно поддержки может «съежиться».', ()=>{
+            if(sel==='A2'){ /* продолжим к подготовке → РТ */ }
+            if(sel==='A3'){ finalizeAlt('A3 · Системная терапия / паллиатив'); }
+            if(sel==='A4'){ finalizeAlt('A4 · Клиническое исследование / наблюдение'); }
+          });
+        }
+      };
+      if(it.rec){ const ch=document.createElement('div'); ch.className='chip good'; ch.append(svgShield(),document.createTextNode('Рекомендовано по данным кейса')); card.appendChild(ch); }
+      card.append(t,d,i,b); box.appendChild(card);
+    });
+
+    $('backToIntro').onclick = ()=>{ $('intro').style.display='flex'; showOnly(null); };
+    $('toS1A').onclick = ()=>{
+      if(S.gateA.choice==='A1' || S.gateA.choice==='A2'){ renderS1A(); showOnly('s1a'); }
+    };
+  }
+
+  // ---------- Stage 1A ----------
+  function renderS1A(){
+    const core=[
+      {id:'mdt', title:'МДК', desc:'Мультидисциплинарный консилиум', icon:svgMDT(), opts:datesFrom(S.anchor, 5)},
+      {id:'fvd', title:'ФВД/ДЛКО', desc:'Функциональная оценка', icon:svgLabs(), opts:datesFrom(S.anchor, 7)},
+      {id:'ctsim', title:'КТ‑симуляция + маска', desc:'План будет готов через ~3 дня', icon:svgCT(), opts:datesFrom(S.anchor, 9)}
+    ];
+    const opt=[
+      {id:'pdl1s1', title:'Повтор PD‑L1 (лишнее)', desc:'Орг‑штраф −2 дня к будущему дедлайну поддержки', icon:svgLabs(), opts:datesFrom(S.anchor, 12)}
+    ];
+    buildCardGrid('s1core', core, handleS1APick);
+    buildCardGrid('s1opt', opt, handleS1AOpt);
+    $('toS1B').disabled = !(S.s1.mdt && S.s1.fvd && S.s1.ctsim);
+    $('toS1B').onclick = ()=>{ renderS1B(); showOnly('s1b'); };
+    $('backGateA').onclick = ()=>{ showOnly('gateA'); };
+  }
+
+  function datesFrom(base, offset){
+    return [fmt(add(base,offset)), fmt(add(base,offset+2)), fmt(add(base,offset+4))];
+  }
+
+  function buildCardGrid(id, items, onPick){
+    const box=$(id); box.innerHTML='';
+    items.forEach(item=>{
+      const card=document.createElement('div'); card.className='card';
+      const t=document.createElement('div'); t.className='t'; if(item.icon) t.append(item.icon); t.append(document.createTextNode(item.title));
+      const d=document.createElement('div'); d.className='muted'; d.textContent=item.desc;
+      card.append(t,d);
+      const opt=document.createElement('div'); opt.className='opt';
+      item.opts.forEach(o=>{
+        const p=document.createElement('span'); p.className='pill'; p.textContent=o;
+        p.onclick=()=>{ [...opt.children].forEach(c=>c.classList.remove('sel')); p.classList.add('sel'); onPick(item.id, o); $('toS1B').disabled = !(S.s1.mdt && S.s1.fvd && S.s1.ctsim); renderHdr(); };
+        opt.appendChild(p);
+      });
+      card.appendChild(opt);
+      box.appendChild(card);
+    });
+  }
+
+  function parseRu(str, year){
+    const [dd, mon] = str.split(' ');
+    const months = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+    const m = months.indexOf(mon);
+    return new Date(year, m, parseInt(dd,10));
+  }
+
+  function handleS1APick(id,o){
+    const dt=parseRu(o, S.anchor.getFullYear());
+    if(id==='mdt'){ S.s1.mdt = dt; }
+    if(id==='fvd'){ S.s1.fvd = dt; }
+    if(id==='ctsim'){ S.s1.ctsim = dt; S.s1.planReady = add(dt,3); }
+  }
+  function handleS1AOpt(id,o){
+    const dt=parseRu(o, S.anchor.getFullYear());
+    if(id==='pdl1s1'){ S.s1.pdl1 = dt; S.penalties += PEN.pdl1; renderHdr(); }
+  }
+
+  // ---------- Stage 1B (scheme) ----------
+  function renderS1B(){
+    renderHdr();
+    const box=$('s1scheme'); box.innerHTML='';
+    const card=document.createElement('div'); card.className='card';
+    card.innerHTML = `<div class="t">${svgShield().outerHTML}Схема РТ → доза → дата старта</div><div class="muted">Учитываем готовность плана (${fmt(S.s1.planReady)}), ${S.gateA.choice==='A2'?'и «пред‑ХТ» (+14 дней)':''}</div>`;
+    let scheme=null, dose=null, start=null;
+    const tr=document.createElement('div'); tr.className='opt';
+    ['BID (≈3 нед)','QD (≈6 нед)'].forEach(tp=>{
+      const p=document.createElement('span'); p.className='pill'; p.textContent=tp;
+      p.onclick=()=>{ scheme = tp.startsWith('BID')?'BID':'QD'; [...tr.children].forEach(c=>c.classList.remove('sel')); p.classList.add('sel'); drawDoseRow(); drawStartRow(); checkReady(); };
+      tr.appendChild(p);
+    });
+    card.appendChild(tr);
+    const doseRow=document.createElement('div'); doseRow.className='opt';
+    function drawDoseRow(){
+      doseRow.innerHTML='';
+      const doses = (scheme==='BID')? ['45 Гр (30×1,5 Гр, BID)'] : ['60 Гр (30×2,0 Гр, QD)','66 Гр (33×2,0 Гр, QD)'];
+      doses.forEach(ds=>{ const dp=document.createElement('span'); dp.className='pill'; dp.textContent=ds; dp.onclick=()=>{ dose=ds; [...doseRow.children].forEach(c=>c.classList.remove('sel')); dp.classList.add('sel'); checkReady(); }; doseRow.appendChild(dp); });
+    }
+    card.appendChild(doseRow);
+    const startRow=document.createElement('div'); startRow.className='opt';
+    function drawStartRow(){
+      startRow.innerHTML='';
+      const extra = (S.gateA.choice==='A2')? 14 : 1;
+      const opts = datesFrom(S.s1.planReady, extra);
+      opts.forEach(o=>{ const sp=document.createElement('span'); sp.className='pill'; sp.textContent=o; sp.onclick=()=>{ start=parseRu(o, S.anchor.getFullYear()); [...startRow.children].forEach(c=>c.classList.remove('sel')); sp.classList.add('sel'); checkReady(); }; startRow.appendChild(sp); });
+    }
+    card.appendChild(startRow);
+    function checkReady(){ const ok = scheme && dose && start; $('s1commit').disabled = !ok; if(ok){ S.s1.rtType=scheme; S.s1.rtDose=dose; S.s1.rtStart=start; } }
+    box.appendChild(card);
+    $('backToS1A').onclick = ()=>{ showOnly('s1a'); };
+    $('s1commit').onclick = ()=>{ computeS1(); renderS1Summary(); showOnly('s1c'); };
+  }
+
+  function computeS1(){
+    const dur = (S.s1.rtType==='BID')? 20 : 42;
+    S.s1.d0 = add(S.s1.rtStart, dur);
+    S.lock.start = new Date(S.s1.d0);
+    S.lock.end = add(S.s1.d0, DROPOUT_DAYS);
+    S.baseDL = add(S.s1.d0, 42);
+    S.effDL = add(S.baseDL, -S.penalties);
+    renderHdr();
+  }
+
+  function renderS1Summary(){
+    const L=$('s1res'); L.innerHTML='';
+    L.append(resLine('Gate A', `Выбор: ${S.gateA.choice}`));
+    L.append(resLine('МДК', `${fmt(S.s1.mdt)} · результат не отображается`));
+    L.append(resLine('ФВД/ДЛКО', `${fmt(S.s1.fvd)} · результат не отображается`));
+    L.append(resLine('КТ‑симуляция', `${fmt(S.s1.ctsim)} · план готов ${fmt(S.s1.planReady)}`));
+    L.append(resLine('Старт РТ', `${S.s1.rtType} · ${S.s1.rtDose} · ${fmt(S.s1.rtStart)}`));
+    L.append(resLine('Окончание РТ (D0)', fmt(S.s1.d0)));
+    L.append(resLine('Пауза после ХЛТ', `${fmt(S.lock.start)} — ${fmt(S.lock.end)} (недоступен)`));
+    if(S.s1.pdl1){ L.append(resLine('PD‑L1 (лишнее)', `${fmt(S.s1.pdl1)} · орг‑штраф −2 дня`)); }
+    L.append(resLine('Окно поддержки', `База: ${fmt(S.baseDL)} · Текущий дедлайн: ${fmt(S.effDL)}`));
+    $('s1back').onclick = ()=>{ showOnly('s1b'); };
+    $('toGateB').onclick = ()=>{ renderGateB(); showOnly('gateB'); };
+  }
+
+  function resLine(a,b){ const d=document.createElement('div'); d.className='res'; const l=document.createElement('div'); l.textContent=a; const r=document.createElement('div'); r.className='muted'; r.textContent=b; d.append(l,r); return d; }
+
+  // ---------- Gate B ----------
+  function renderGateB(){
+    renderHdr();
+    const box=$('gateBgrid'); box.innerHTML='';
+    const items=[
+      {id:'B1', title:'B1 · Поддержка durvalumab — CORE', sub:'Нет прогрессии, нет ≥G2 пневмонита, лабы годны', impact:'→ подготовка → контроль/доп → событие → старт', rec:true},
+      {id:'B2', title:'B2 · Наблюдение / отсрочка ± PCI — Альтернатива', sub:'Токсичность/риск/невалидные лабы', impact:'финал без старта'},
+      {id:'B3', title:'B3 · Прогрессия — смена тактики', sub:'При наличии прогрессии', impact:'финал без старта'}
+    ];
+    let sel=null;
+    items.forEach(it=>{
+      const card=document.createElement('div'); card.className='card';
+      const t=document.createElement('div'); t.className='t'; t.append(svgCapsule(), document.createTextNode(it.title));
+      const d=document.createElement('div'); d.className='muted'; d.textContent=it.sub;
+      const i=document.createElement('div'); i.className='muted'; i.style.opacity=.9; i.textContent='Влияние: '+it.impact;
+      const preview=document.createElement('div'); preview.className='chip'; preview.textContent=`Окно ориентировочно до ${fmt(S.effDL)}`;
+      const b=document.createElement('span'); b.className='pill'; b.textContent='Выбрать';
+      b.onclick=()=>{
+        sel=it.id; [...box.querySelectorAll('.pill')].forEach(x=>x.classList.remove('sel')); b.classList.add('sel');
+        S.gateB.choice=sel; $('toS2A').disabled = (sel!=='B1');
+        if(sel!=='B1'){
+          showMeme('Решение: не durvalumab', 'Если это осознанно — ок. Но вы теряете «окно поддержки».', ()=>{
+            if(sel==='B2'){ finalizeAlt('Наблюдение / отсрочка ± PCI'); }
+            if(sel==='B3'){ finalizeAlt('Прогрессия — смена тактики'); }
+          });
+        }
+      };
+      if(it.rec){ const ch=document.createElement('div'); ch.className='chip good'; ch.append(svgShield(),document.createTextNode('Рекомендовано по данным кейса')); card.appendChild(ch); }
+      card.append(t,d,i,preview,b); box.appendChild(card);
+    });
+
+    $('backToS1C').onclick = ()=>{ showOnly('s1c'); };
+    $('toS2A').onclick = ()=>{ if(S.gateB.choice==='B1'){ renderS2A(); showOnly('s2a'); } };
+  }
+
+  // ---------- Stage 2A ----------
+  function renderS2A(){
+    $('s2lockNote').textContent = `После D0 пациент недоступен ${DROPOUT_DAYS} дней (${fmt(S.lock.start)}—${fmt(S.lock.end)}). Даты начнутся с ${fmt(add(S.lock.end,1))}.`;
+    function s2Dates(offset){ return [fmt(add(S.lock.end, 1+offset)), fmt(add(S.lock.end, 3+offset)), fmt(add(S.lock.end, 5+offset))]; }
+    const core=[
+      {id:'ct', title:'КТ (после ХЛТ) · CORE', desc:'Результат в день: «нет прогрессии»', icon:svgCT(), opts:s2Dates(6)},
+      {id:'labs', title:'Лабы · CORE', desc:'STAT: зазор +2, обычные: +4; валидны 7 дней', icon:svgLabs(), opts:s2Dates(6), types:['STAT','Обычные']},
+      {id:'hrct', title:'HRCT (при симптомах) · CORE', desc:'fast: без штрафа; обычный: дедлайн −2 дня', icon:svgHRCT(), opts:s2Dates(7), types:['fast','обычный']}
+    ];
+    const opt=[
+      {id:'pdl1s2', title:'Повтор PD‑L1 (лишнее)', desc:'Орг‑штраф −2 дня; TAT 5 дней', icon:svgLabs(), opts:s2Dates(8)}
+    ];
+    buildCardGridS2('s2core', core, handleS2Core);
+    buildCardGridS2('s2opt', opt, handleS2Opt);
+    $('s2next').disabled = !(S.s2.ct && S.s2.labs && S.s2.hrct);
+    $('s2next').onclick = ()=>{ computeS2Results(); renderS2B(); showOnly('s2b'); };
+  }
+
+  function buildCardGridS2(id, items, onPick){
+    const box=$(id); box.innerHTML='';
+    items.forEach(item=>{
+      const card=document.createElement('div'); card.className='card';
+      const t=document.createElement('div'); t.className='t'; if(item.icon) t.append(item.icon); t.append(document.createTextNode(item.title));
+      const d=document.createElement('div'); d.className='muted'; d.textContent=item.desc;
+      card.append(t,d);
+      let subtype=null;
+      if(item.types){
+        const tr=document.createElement('div'); tr.className='opt';
+        item.types.forEach(tp=>{ const p=document.createElement('span'); p.className='pill'; p.textContent=tp; p.onclick=()=>{ subtype=tp; [...tr.children].forEach(c=>c.classList.remove('sel')); p.classList.add('sel'); }; tr.appendChild(p); });
+        card.appendChild(tr);
+      }
+      const opt=document.createElement('div'); opt.className='opt';
+      item.opts.forEach(o=>{ const p=document.createElement('span'); p.className='pill'; p.textContent=o;
+        p.onclick=()=>{ [...opt.children].forEach(c=>c.classList.remove('sel')); p.classList.add('sel'); onPick(item.id, o, subtype); $('s2next').disabled = !(S.s2.ct && S.s2.labs && S.s2.hrct); renderHdr(); };
+        opt.appendChild(p); });
+      card.appendChild(opt);
+      box.appendChild(card);
+    });
+  }
+
+  function handleS2Core(id,o,subtype){
+    const dt=parseRu(o, S.s1.d0.getFullYear());
+    if(id==='ct'){ S.s2.ct = dt; }
+    if(id==='labs'){ if(!subtype){ alert('Выберите тип: STAT или обычные.'); return; } S.s2.labs = dt; S.s2.labsType=(subtype==='STAT'?'stat':'usual'); }
+    if(id==='hrct'){ if(!subtype){ alert('Выберите тип: fast или обычный.'); return; } S.s2.hrct = dt; S.s2.hrctType=(subtype==='fast'?'fast':'slow'); if(S.s2.hrctType==='slow'){ S.penalties += PEN.hrctSlow; } }
+  }
+  function handleS2Opt(id,o){
+    const dt=parseRu(o, S.s1.d0.getFullYear());
+    if(id==='pdl1s2'){ S.s2.pdl1 = dt; S.penalties += PEN.pdl1; }
+  }
+
+  function computeS2Results(){
+    if(S.s2.labsType==='stat'){ S.s2.labsReady=S.s2.labs; S.s2.lag += 2; }
+    else { S.s2.labsReady=add(S.s2.labs,1); S.s2.lag += 4; }
+    if(S.s2.hrctType==='fast'){ S.s2.hrctReady=S.s2.hrct; }
+    else { S.s2.hrctReady=add(S.s2.hrct,1); }
+    if(S.s2.pdl1){ S.s2.pdl1Ready=add(S.s2.pdl1,5); }
+    S.s2.resultsReady = [S.s2.ct, S.s2.labsReady, S.s2.hrctReady].reduce((a,b)=> a>b?a:b);
+    S.effDL = add(S.baseDL, -S.penalties);
+  }
+
+  function renderS2B(){
+    renderHdr();
+    const L=$('s2res'); L.innerHTML='';
+    L.append(resLine('КТ', `готово ${fmt(S.s2.ct)} · прогрессии нет`));
+    L.append(resLine('Лабы', `${S.s2.labsType==='stat'?'STAT (+2)':'Обычные (+4)'} · готовы ${fmt(S.s2.labsReady)} · годны до ${fmt(add(S.s2.labsReady,7))}`));
+    L.append(resLine('HRCT', `${S.s2.hrctType==='fast'?'fast (без штрафа)':'обычный (дедлайн −2)'} · готово ${fmt(S.s2.hrctReady)}`));
+    if(S.s2.pdl1){ L.append(resLine('PD‑L1', `лишнее · готово ${fmt(S.s2.pdl1Ready)} · дедлайн −2`)); }
+
+    const base = S.s2.resultsReady;
+    const opts=[fmt(add(base,1)), fmt(add(base,3)), fmt(add(base,5))];
+    const box=$('ctrlDates'); box.innerHTML='';
+    opts.forEach(o=>{ const p=document.createElement('span'); p.className='pill'; p.textContent=o;
+      p.onclick=()=>{ [...box.children].forEach(c=>c.classList.remove('sel')); p.classList.add('sel'); S.s2.control = parseRu(o, S.s1.d0.getFullYear()); renderExtrasS2(); $('s2next2').disabled = false; };
+      box.appendChild(p); });
+
+    $('s2back1').onclick = ()=>{ showOnly('s2a'); };
+    $('s2next2').onclick = ()=>{ applyExtrasS2(); renderCritical(); showOnly('s2c'); };
+  }
+
+  function renderExtrasS2(){
+    const G=$('s2extras'); G.innerHTML='';
+    const mdt=document.createElement('div'); mdt.className='card'; mdt.innerHTML = `<div class="t">${svgMDT().outerHTML}Доп. МДК</div><div class="muted">Орг‑штраф −2 дня к дедлайну</div>`;
+    const mdtBtn=document.createElement('button'); mdtBtn.className='btn ghost'; mdtBtn.textContent='Добавить';
+    mdtBtn.onclick=()=>{ S.s2.extras.mdt=!S.s2.extras.mdt; mdtBtn.textContent=S.s2.extras.mdt?'Убрать':'Добавить'; };
+    mdt.appendChild(mdtBtn);
+
+    const pci=document.createElement('div'); pci.className='card'; pci.innerHTML = `<div class="t">${svgShield().outerHTML}PCI (если выбрано)</div><div class="muted">+7…10 дней к лагу, завершить до старта</div>`;
+    const pciBtn=document.createElement('button'); pciBtn.className='btn ghost'; pciBtn.textContent='Добавить';
+    pciBtn.onclick=()=>{ S.s2.extras.pci=!S.s2.extras.pci; if(S.s2.extras.pci){ S.s2.extras.pciLen = 7+Math.floor(Math.random()*4); } pciBtn.textContent=S.s2.extras.pci?`Убрать (дней: ${S.s2.extras.pciLen})`:'Добавить'; };
+    pci.appendChild(pciBtn);
+
+    G.append(mdt,pci);
+  }
+
+  function applyExtrasS2(){
+    if(S.s2.extras.mdt){ S.penalties += PEN.mdt; }
+    if(S.s2.extras.pci){ S.s2.lag += S.s2.extras.pciLen; }
+    S.effDL = add(S.baseDL, -S.penalties);
+    S.s2.earliest = add(S.s2.control, S.s2.lag);
+  }
+
+  function renderCritical(){
+    renderHdr();
+    const box=$('critEvt'); box.innerHTML='';
+    const events=[
+      {t:'Задержка квоты/предавторизации', eff:'+7 дней к возможному старту', type:'lag', v:7},
+      {t:'Повтор забора крови (гемолиз)', eff:'+2 дня к старту и новая валидность лаб', type:'labs', v:2},
+      {t:'Пациент выпал из доступа', eff:'+5 дней к старту', type:'lag', v:5},
+      {t:'Недоступно инфузионное кресло', eff:'+3 дня к старту', type:'lag', v:3},
+      {t:'Перегрузка службы визуализации', eff:'−2 дня к дедлайну', type:'pen', v:2},
+      {t:'Короткая госпитализация по месту жительства', eff:'+10 дней к старту', type:'lag', v:10}
+    ];
+    const ev = events[Math.floor(Math.random()*events.length)];
+    if(ev.type==='lag'){ S.s2.earliest = add(S.s2.earliest, ev.v); }
+    if(ev.type==='pen'){ S.penalties += ev.v; S.effDL = add(S.baseDL, -S.penalties); }
+    if(ev.type==='labs'){ S.s2.earliest = add(S.s2.earliest, ev.v); }
+    const row=document.createElement('div'); row.className='res'; row.innerHTML = `<div>${ev.t}</div><div class="muted">${ev.eff}</div>`; box.appendChild(row);
+
+    $('corridor').textContent = `Старт возможен с ${fmt(S.s2.earliest)} по ${fmt(S.effDL)}.`;
+    const opts=[]; let d=new Date(S.s2.earliest);
+    for(let i=0;i<3;i++){ if(d<=S.effDL){ opts.push(fmt(d)); d=add(d,2);} }
+    const sd=$('startDates'); sd.innerHTML='';
+    opts.forEach(o=>{ const p=document.createElement('span'); p.className='pill'; p.textContent=o;
+      p.onclick=()=>{ [...sd.children].forEach(c=>c.classList.remove('sel')); p.classList.add('sel'); S.s2.start = parseRu(o, S.s1.d0.getFullYear()); $('finish').disabled=false; };
+      sd.appendChild(p); });
+    $('finish').onclick = ()=>{ renderFinal(); showOnly('final'); };
+  }
+
+  // ---------- Alternate endings ----------
+  function finalizeAlt(reason){
+    const data = {
+      altReason: reason,
+      rt:{ type:S.s1.rtType, dose:S.s1.rtDose, start:S.s1.rtStart?iso(S.s1.rtStart):null, D0:S.s1.d0?iso(S.s1.d0):null },
+      lock:(S.lock.start? { from:iso(S.lock.start), to:iso(S.lock.end) } : null),
+      support:{ baseDL:S.baseDL?iso(S.baseDL):null, effDL:S.effDL?iso(S.effDL):null, control:null, lag:0, start:null }
+    };
+    drawRouteCanvas('routeCanvas', data);
+    const json=JSON.stringify(data,null,2);
+    drawMosaicQR('qrCanvas', json);
+    $('finalTxt').textContent = `Альтернативный маршрут: ${reason}. Старта поддерживающей терапии нет.`;
+    setupFinalButtons(json);
+    showOnly('final');
+  }
+
+  // ---------- Final snapshot ----------
+  function renderFinal(){
+    const ok = S.s2.start && S.s2.start<=S.effDL;
+    const summary=[
+      `Gate A: ${S.gateA.choice} · Gate B: ${S.gateB.choice||'B1'}`,
+      `Схема РТ: ${S.s1.rtType} · Доза: ${S.s1.rtDose}`,
+      `D0 (окончание РТ): ${fmt(S.s1.d0)} · Пауза: ${fmt(S.lock.start)}—${fmt(S.lock.end)}`,
+      `Дедлайн: база ${fmt(S.baseDL)} · текущий ${fmt(S.effDL)} (штрафов −${S.penalties} дн.)`,
+      `Контроль: ${fmt(S.s2.control)} · Лаг: ${S.s2.lag} дн.`,
+      `Старт durvalumab: ${fmt(S.s2.start)} — ${ok?'в окне ✓':'потеря окна ✗'}`
+    ].join('\\n');
+    $('finalTxt').textContent = summary;
+
+    const data = {
+      rt:{ type:S.s1.rtType, dose:S.s1.rtDose, start:iso(S.s1.rtStart), D0:iso(S.s1.d0) },
+      lock:{ from:iso(S.lock.start), to:iso(S.lock.end) },
+      support:{ baseDL:iso(S.baseDL), effDL:iso(S.effDL), control:iso(S.s2.control), lag:S.s2.lag, start:iso(S.s2.start) }
+    };
+    drawRouteCanvas('routeCanvas', data);
+    const json=JSON.stringify(data,null,2);
+    drawMosaicQR('qrCanvas', json);
+    setupFinalButtons(json);
+  }
+
+  function setupFinalButtons(json){
+    $('dlPng').onclick = ()=>{ const cv=$('routeCanvas'); const a=document.createElement('a'); a.href=cv.toDataURL('image/png'); a.download='route_snapshot.png'; a.click(); };
+    $('copyJson').onclick = async ()=>{ try{ await navigator.clipboard.writeText(json); alert('JSON скопирован.'); }catch(e){ alert('Не удалось скопировать.'); } };
+  }
+
+  function drawRouteCanvas(id, data){
+    const cv=$(id), cx=cv.getContext('2d');
+    cx.fillStyle='#0d1226'; cx.fillRect(0,0,cv.width,cv.height);
+    // Header text
+    cx.fillStyle='#ffffff'; cx.font='bold 26px Inter, Arial'; cx.fillText('Маршрут пациента (ADRIATIC)', 24, 48);
+    const subtitle = data.altReason? `Альтернативный маршрут: ${data.altReason}` : `Схема РТ: ${data.rt.type || '—'} · ${data.rt.dose || ''}`;
+    cx.font='14px Inter, Arial'; cx.fillStyle='#cfe3ff'; cx.fillText(subtitle, 24, 72);
+    // Gradient line
+    const x0=40, y=160, w=cv.width-80, h=10;
+    const grad=cx.createLinearGradient(x0,0,x0+w,0); grad.addColorStop(0,'#7F3F98'); grad.addColorStop(.5,'#FF7F32'); grad.addColorStop(1,'#E83E8C');
+    cx.fillStyle=grad; cx.fillRect(x0, y, w, h);
+    function marker(x,label,sub,color){ cx.fillStyle=color || '#00d0ff'; cx.fillRect(x-2, y-8, 4, h+16); cx.fillStyle='#eaf0ff'; cx.font='12px Inter'; cx.fillText(label, x-6, y-16); if(sub){ cx.fillStyle='#8ba8ff'; cx.fillText(sub, x-6, y+36); } }
+    const tStart = data.rt.start? new Date(data.rt.start).getTime() : null;
+    const tEnd = data.support && data.support.effDL? new Date(data.support.effDL).getTime() : (tStart? tStart + 60*86400000 : null);
+    function pos(dateIso){ if(!tStart || !tEnd) return x0; const t=new Date(dateIso).getTime(); const f=(t-tStart)/(tEnd-tStart); return x0 + Math.max(0,Math.min(1,f))*w; }
+    if(data.rt.start){ marker(pos(data.rt.start), 'Старт РТ', data.rt.type); }
+    if(data.rt.D0){ const xD0=pos(data.rt.D0); cx.fillStyle='#f59e0b'; cx.fillRect(xD0-2, y-12, 4, h+24); cx.fillStyle='#ffd9a0'; cx.font='12px Inter'; cx.fillText('D0', xD0-10, y-16); }
+    if(data.lock){ const x1=pos(data.lock.from), x2=pos(data.lock.to || data.lock.from); cx.fillStyle='rgba(255,255,255,.08)'; cx.fillRect(x1, y-18, x2-x1, h+36); cx.strokeStyle='rgba(255,255,255,.25)'; cx.strokeRect(x1, y-18, x2-x1, h+36); cx.fillStyle='#cbd5e1'; cx.fillText('Пауза 7 дней', x1+6, y+36); }
+    if(data.support && data.support.control){ marker(pos(data.support.control), 'Контроль'); }
+    if(data.support && data.support.start){ marker(pos(data.support.start), 'Старт durva', null, '#10b981'); }
+    if(data.support && data.support.effDL){ const xDL=pos(data.support.effDL); cx.fillStyle='#ef4444'; cx.fillRect(xDL-2, y-18, 4, h+36); cx.fillStyle='#ffb4b4'; cx.fillText('Дедлайн', xDL-24, y-16); }
+  }
+
+  function drawMosaicQR(id, text){
+    const cv=$(id), cx=cv.getContext('2d');
+    cx.fillStyle='#0d1226'; cx.fillRect(0,0,cv.width,cv.height);
+    let h=0; for(let i=0;i<text.length;i++){ h=(h*31 + text.charCodeAt(i))>>>0; }
+    const n=29, cell=Math.floor(cv.width/n);
+    for(let y=0;y<n;y++){ for(let x=0;x<n;x++){ const xx = x<n/2? x : n-1-x; const bit = ((h + (y*31 + xx*17)) & 7) < 3; cx.fillStyle = bit? '#ffffff' : '#1b2140'; cx.fillRect(x*cell, y*cell, cell-1, cell-1); } }
+    function finder(px,py){ cx.fillStyle='#ffffff'; cx.fillRect(px,py,cell*7,cell*7); cx.fillStyle='#0d1226'; cx.fillRect(px+cell,py+cell,cell*5,cell*5); cx.fillStyle='#ffffff'; cx.fillRect(px+cell*2,py+cell*2,cell*3,cell*3); }
+    finder(cell,cell); finder(cv.width-cell*8,cell); finder(cell,cv.height-cell*8);
+  }
+
+  function showOnly(id){
+    const ids=['gateA','s1a','s1b','s1c','gateB','s2a','s2b','s2c','final'];
+    ids.forEach(x=>{ const el=$(x); if(el) el.style.display = (x===id)?'block':'none'; });
+  }
+
+  $('regen').onclick = newCase;
+  newCase();
+})();</script>
+</body>
+</html>
